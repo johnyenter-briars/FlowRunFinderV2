@@ -35,7 +35,15 @@ public sealed partial class MainWindow
                 cancellationToken);
             ClearDeviceCodePrompt();
 
-            using var queryEngine = new FlowRunQueryEngine(paToken.AccessToken, _client, _logger);
+            _logger.Info($"Power Automate authentication succeeded for latest runs. TokenExpires={paToken.ExpiresOn:O}.");
+            using var queryEngine = new FlowRunQueryEngine(
+                paToken.AccessToken,
+                _client,
+                _logger,
+                refreshTokenAsync: tokenCancellationToken => _powerAutomateAuthService.GetTokenAsync(
+                    ShowDeviceCodePrompt,
+                    tokenCancellationToken,
+                    forceRefresh: true));
             var environmentId = await queryEngine.DetectEnvironmentIdAsync(_environmentUrl, cancellationToken);
             _logger.Debug($"Detected Power Automate environment. EnvironmentId={environmentId ?? "<null>"}.");
             if (string.IsNullOrWhiteSpace(environmentId))
@@ -103,7 +111,15 @@ public sealed partial class MainWindow
                     cancellationToken);
                 ClearDeviceCodePrompt();
 
-                using var queryEngine = new FlowRunQueryEngine(paToken.AccessToken, _client, _logger);
+                _logger.Info($"Power Automate authentication succeeded for advanced search. TokenExpires={paToken.ExpiresOn:O}.");
+                using var queryEngine = new FlowRunQueryEngine(
+                    paToken.AccessToken,
+                    _client,
+                    _logger,
+                    refreshTokenAsync: tokenCancellationToken => _powerAutomateAuthService.GetTokenAsync(
+                        ShowDeviceCodePrompt,
+                        tokenCancellationToken,
+                        forceRefresh: true));
                 var environmentId = await queryEngine.DetectEnvironmentIdAsync(_environmentUrl, cancellationToken);
                 _logger.Debug($"Detected Power Automate environment for advanced search. EnvironmentId={environmentId ?? "<null>"}.");
                 if (string.IsNullOrWhiteSpace(environmentId))

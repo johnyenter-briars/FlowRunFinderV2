@@ -1,4 +1,5 @@
 using FlowRunFinderV2.Core.Client;
+using FlowRunFinderV2.Core.Auth;
 using FlowRunFinderV2.Core.Logging;
 using FlowRunFinderV2.Core.Model;
 
@@ -20,9 +21,10 @@ public sealed class FlowRunQueryEngine : IDisposable
     public FlowRunQueryEngine(
         string powerAutomateAccessToken,
         DataverseClient? dataverseClient = null,
-        AppLogger? logger = null)
+        AppLogger? logger = null,
+        Func<CancellationToken, Task<AuthResult>>? refreshTokenAsync = null)
     {
-        _client = new PowerAutomateClient(powerAutomateAccessToken, logger);
+        _client = new PowerAutomateClient(powerAutomateAccessToken, logger, refreshTokenAsync);
         _dataverseClient = dataverseClient;
         _logger = logger;
         _ownsPowerAutomateClient = true;
