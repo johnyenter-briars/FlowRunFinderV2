@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.3.0
+
+- Added explicit advanced-search progress for candidate, skipped, and evaluated records, including percentage evaluated and match counts.
+- Improved the progress notification layout for long-running searches.
+- Clarified query-boundary logging with distinct `RunStartedUtc`, `QueryStartUtc`, and `QueryEndUtc` fields.
+- Added Power Automate token refresh and one-time retry handling for mid-search `401 Unauthorized` responses.
+
 ## 1.1.0
 
 - Added interactive browser authentication as the default sign-in flow, while keeping device-code authentication available in Settings.
