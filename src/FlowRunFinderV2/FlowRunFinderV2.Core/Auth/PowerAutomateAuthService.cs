@@ -84,13 +84,20 @@ public sealed class PowerAutomateAuthService
 
     public async Task<AuthResult> GetTokenAsync(
         Action<DeviceCodePrompt> showPrompt,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool forceRefresh = false)
     {
         var accounts = await _app.GetAccountsAsync().ConfigureAwait(false);
 
         try
         {
-            var silent = await _app.AcquireTokenSilent(Scopes, accounts.FirstOrDefault())
+            var silentRequest = _app.AcquireTokenSilent(Scopes, accounts.FirstOrDefault());
+            if (forceRefresh)
+            {
+                silentRequest = silentRequest.WithForceRefresh(true);
+            }
+
+            var silent = await silentRequest
                 .ExecuteAsync(cancellationToken)
                 .ConfigureAwait(false);
 

@@ -1,5 +1,6 @@
 using System.Net.Http.Headers;
 using System.Text.Json;
+using FlowRunFinderV2.Core.Auth;
 using FlowRunFinderV2.Core.Logging;
 using FlowRunFinderV2.Core.Model;
 
@@ -11,10 +12,15 @@ public sealed class PowerAutomateClient : IDisposable
     private readonly HttpClient _httpClient = new();
     private readonly HttpClient _sasHttpClient = new();
     private readonly AppLogger? _logger;
+    private readonly Func<CancellationToken, Task<AuthResult>>? _refreshTokenAsync;
 
-    public PowerAutomateClient(string accessToken, AppLogger? logger = null)
+    public PowerAutomateClient(
+        string accessToken,
+        AppLogger? logger = null,
+        Func<CancellationToken, Task<AuthResult>>? refreshTokenAsync = null)
     {
         _logger = logger;
+        _refreshTokenAsync = refreshTokenAsync;
         _httpClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
         _httpClient.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
         _sasHttpClient.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
@@ -138,16 +144,33 @@ public sealed class PowerAutomateClient : IDisposable
 
     private async Task<JsonDocument> GetJsonAsync(string url, CancellationToken cancellationToken)
     {
-        using var response = await _httpClient.GetAsync(url, cancellationToken).ConfigureAwait(false);
-        var body = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
-        cancellationToken.ThrowIfCancellationRequested();
-
-        if (!response.IsSuccessStatusCode)
+        var retriedAfterAuthenticationFailure = false;
+        while (true)
         {
+            using var response = await _httpClient.GetAsync(url, cancellationToken).ConfigureAwait(false);
+            var body = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+
+            if (response.IsSuccessStatusCode)
+            {
+                return JsonDocument.Parse(body);
+            }
+
+            if (response.StatusCode == System.Net.HttpStatusCode.Unauthorized &&
+                !retriedAfterAuthenticationFailure &&
+                _refreshTokenAsync is not null)
+            {
+                retriedAfterAuthenticationFailure = true;
+                _logger?.Info($"Power Automate request returned 401. Refreshing access token and retrying once. Url={url}.");
+                var refreshedToken = await _refreshTokenAsync(cancellationToken).ConfigureAwait(false);
+                _httpClient.DefaultRequestHeaders.Authorization =
+                    new AuthenticationHeaderValue("Bearer", refreshedToken.AccessToken);
+                _logger?.Info($"Power Automate access token refreshed. TokenExpires={refreshedToken.ExpiresOn:O}.");
+                continue;
+            }
+
             throw new HttpRequestException($"Power Automate request failed: {(int)response.StatusCode} {response.ReasonPhrase}. {body}");
         }
-
-        return JsonDocument.Parse(body);
     }
 
     private static string? GetNextLink(JsonElement root)

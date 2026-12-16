@@ -87,16 +87,25 @@ public sealed partial class MainWindow
 
     private void ShowAdvancedSearchProgress()
     {
-        AdvancedSearchProgressTextBlock.Text = "Candidate records: 0. 0% scanned, 0 matches";
+        AdvancedSearchCandidateTextBlock.Text = "Candidate records: 0";
+        AdvancedSearchSkippedTextBlock.Text = "Records skipped: 0";
+        AdvancedSearchEvaluatedTextBlock.Text = "Records evaluated: 0";
+        AdvancedSearchPercentTextBlock.Text = "Percentage evaluated: 0%";
         AdvancedSearchProgressBar.Value = 0;
         AdvancedSearchProgressOverlay.IsVisible = true;
     }
 
     private void UpdateAdvancedSearchProgress(FlowRunQueryProgress progress)
     {
-        AdvancedSearchProgressTextBlock.Text =
-            $"Candidate records: {progress.CandidateRecordCount:N0}. {progress.PercentScanned}% scanned, {progress.MatchCount:N0} matches";
-        AdvancedSearchProgressBar.Value = progress.PercentScanned;
+        AdvancedSearchCandidateTextBlock.Text =
+            $"Candidate records: {progress.CandidateRecordCount:N0}";
+        AdvancedSearchSkippedTextBlock.Text =
+            $"Records skipped: {progress.SkippedRecordCount:N0}";
+        AdvancedSearchEvaluatedTextBlock.Text =
+            $"Records evaluated: {progress.EvaluatedRecordCount:N0} ({progress.MatchCount:N0} matches)";
+        AdvancedSearchPercentTextBlock.Text =
+            $"Percentage evaluated: {progress.PercentEvaluated}%";
+        AdvancedSearchProgressBar.Value = progress.PercentEvaluated;
     }
 
     private void HideAdvancedSearchProgress()

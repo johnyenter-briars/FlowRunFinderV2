@@ -35,7 +35,15 @@ public sealed partial class MainWindow
                 cancellationToken);
             ClearDeviceCodePrompt();
 
-            using var queryEngine = new FlowRunQueryEngine(paToken.AccessToken, _client, _logger);
+            _logger.Info($"Power Automate authentication succeeded for latest runs. TokenExpires={paToken.ExpiresOn:O}.");
+            using var queryEngine = new FlowRunQueryEngine(
+                paToken.AccessToken,
+                _client,
+                _logger,
+                refreshTokenAsync: tokenCancellationToken => _powerAutomateAuthService.GetTokenAsync(
+                    ShowDeviceCodePrompt,
+                    tokenCancellationToken,
+                    forceRefresh: true));
             var environmentId = await queryEngine.DetectEnvironmentIdAsync(_environmentUrl, cancellationToken);
             _logger.Debug($"Detected Power Automate environment. EnvironmentId={environmentId ?? "<null>"}.");
             if (string.IsNullOrWhiteSpace(environmentId))
@@ -89,7 +97,7 @@ public sealed partial class MainWindow
             SetStatus($"Searching runs for {flow.Name}...");
             ShowAdvancedSearchProgress();
             var progress = new Progress<FlowRunQueryProgress>(UpdateAdvancedSearchProgress);
-            _logger.Info($"Advanced search started. FlowId={flow.WorkflowId}; FlowName={flow.Name}; StartUtc={request.StartUtc:O}; EndUtc={request.EndUtc:O}; Filter={FormatFilter(request.Filter)}; Source={sourceDescription}.");
+                _logger.Info($"Advanced search started. FlowId={flow.WorkflowId}; FlowName={flow.Name}; QueryStartUtc={request.StartUtc:O}; QueryEndUtc={request.EndUtc:O}; Filter={FormatFilter(request.Filter)}; Source={sourceDescription}.");
 
             try
             {
@@ -103,7 +111,15 @@ public sealed partial class MainWindow
                     cancellationToken);
                 ClearDeviceCodePrompt();
 
-                using var queryEngine = new FlowRunQueryEngine(paToken.AccessToken, _client, _logger);
+                _logger.Info($"Power Automate authentication succeeded for advanced search. TokenExpires={paToken.ExpiresOn:O}.");
+                using var queryEngine = new FlowRunQueryEngine(
+                    paToken.AccessToken,
+                    _client,
+                    _logger,
+                    refreshTokenAsync: tokenCancellationToken => _powerAutomateAuthService.GetTokenAsync(
+                        ShowDeviceCodePrompt,
+                        tokenCancellationToken,
+                        forceRefresh: true));
                 var environmentId = await queryEngine.DetectEnvironmentIdAsync(_environmentUrl, cancellationToken);
                 _logger.Debug($"Detected Power Automate environment for advanced search. EnvironmentId={environmentId ?? "<null>"}.");
                 if (string.IsNullOrWhiteSpace(environmentId))
