@@ -97,7 +97,7 @@ public sealed partial class MainWindow
             SetStatus($"Searching runs for {flow.Name}...");
             ShowAdvancedSearchProgress();
             var progress = new Progress<FlowRunQueryProgress>(UpdateAdvancedSearchProgress);
-            _logger.Info($"Advanced search started. FlowId={flow.WorkflowId}; FlowName={flow.Name}; StartUtc={request.StartUtc:O}; EndUtc={request.EndUtc:O}; Filter={FormatFilter(request.Filter)}; Source={sourceDescription}.");
+                _logger.Info($"Advanced search started. FlowId={flow.WorkflowId}; FlowName={flow.Name}; QueryStartUtc={request.StartUtc:O}; QueryEndUtc={request.EndUtc:O}; Filter={FormatFilter(request.Filter)}; Source={sourceDescription}.");
 
             try
             {

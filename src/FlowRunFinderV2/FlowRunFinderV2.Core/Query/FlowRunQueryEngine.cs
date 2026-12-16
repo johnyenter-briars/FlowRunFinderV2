@@ -186,12 +186,14 @@ public sealed class FlowRunQueryEngine : IDisposable
 
         var page = 0;
         var inspected = 0;
+        var skipped = 0;
+        var evaluated = 0;
         var reachedOlderThanStart = false;
         var nextPage = await _client.GetRunsPageAsync(environmentId, flowId, cancellationToken).ConfigureAwait(false);
         var result = new List<FlowRun>();
 
-        _logger?.Info($"Advanced search query started. FlowId={flowId}; StartUtc={startUtc:O}; EndUtc={endUtc:O}; Filter={FormatFilter(filter)}; Limit={maxRunsToQuery}.");
-        ReportAdvancedSearchProgress(progress, maxRunsToQuery, inspected, result.Count);
+        _logger?.Info($"Advanced search query started. FlowId={flowId}; QueryStartUtc={startUtc:O}; QueryEndUtc={endUtc:O}; Filter={FormatFilter(filter)}; Limit={maxRunsToQuery}.");
+        ReportAdvancedSearchProgress(progress, maxRunsToQuery, skipped, evaluated, result.Count);
 
         while (inspected < maxRunsToQuery && !reachedOlderThanStart)
         {
@@ -207,37 +209,41 @@ public sealed class FlowRunQueryEngine : IDisposable
                 if (inspected > maxRunsToQuery)
                 {
                     _logger?.Info($"Advanced search inspection limit reached. FlowId={flowId}; Limit={maxRunsToQuery}.");
-                    ReportAdvancedSearchProgress(progress, maxRunsToQuery, maxRunsToQuery, result.Count);
+                    ReportAdvancedSearchProgress(progress, maxRunsToQuery, skipped, evaluated, result.Count);
                     break;
                 }
 
                 var flowRun = _client.CreateFlowRun(environmentId, flowId, run);
                 if (flowRun.StartedOn == null)
                 {
-                    _logger?.Debug($"Advanced search skipped run with no start time. FlowId={flowId}; RunName={flowRun.Name}; RunId={flowRun.RunId}.");
-                    ReportAdvancedSearchProgress(progress, maxRunsToQuery, inspected, result.Count);
+                    skipped++;
+                    _logger?.Debug($"Advanced search skipped run with no start time. FlowId={flowId}; RunName={flowRun.Name}; RunId={flowRun.RunId}; Skipped={skipped}; Evaluated={evaluated}.");
+                    ReportAdvancedSearchProgress(progress, maxRunsToQuery, skipped, evaluated, result.Count);
                     continue;
                 }
 
                 var startedUtc = flowRun.StartedOn.Value.ToUniversalTime();
                 if (startedUtc > endUtc)
                 {
-                    _logger?.Trace($"Advanced search skipped run newer than end UTC. FlowId={flowId}; RunName={flowRun.Name}; StartedUtc={startedUtc:O}; EndUtc={endUtc:O}.");
-                    ReportAdvancedSearchProgress(progress, maxRunsToQuery, inspected, result.Count);
+                    skipped++;
+                    _logger?.Trace($"Advanced search skipped run outside query boundary. FlowId={flowId}; RunName={flowRun.Name}; RunStartedUtc={startedUtc:O}; QueryEndUtc={endUtc:O}; Skipped={skipped}; Evaluated={evaluated}.");
+                    ReportAdvancedSearchProgress(progress, maxRunsToQuery, skipped, evaluated, result.Count);
                     continue;
                 }
 
                 if (startedUtc < startUtc)
                 {
+                    skipped++;
                     reachedOlderThanStart = true;
-                    _logger?.Info($"Advanced search reached run older than start UTC; stopping scan. FlowId={flowId}; RunName={flowRun.Name}; StartedUtc={startedUtc:O}; StartUtc={startUtc:O}; Inspected={inspected}; Matches={result.Count}.");
-                    ReportAdvancedSearchProgress(progress, maxRunsToQuery, inspected, result.Count);
+                    _logger?.Info($"Advanced search reached run outside query boundary; stopping scan. FlowId={flowId}; RunName={flowRun.Name}; RunStartedUtc={startedUtc:O}; QueryStartUtc={startUtc:O}; Skipped={skipped}; Evaluated={evaluated}; Matches={result.Count}.");
+                    ReportAdvancedSearchProgress(progress, maxRunsToQuery, skipped, evaluated, result.Count);
                     break;
                 }
 
                 await _client.LoadTriggerOutputsAsync(environmentId, flowId, run, flowRun, cancellationToken)
                     .ConfigureAwait(false);
 
+                evaluated++;
                 if (MatchesFilter(flowRun, filter, out var criteriaDiagnostic))
                 {
                     result.Add(flowRun);
@@ -248,10 +254,10 @@ public sealed class FlowRunQueryEngine : IDisposable
                     _logger?.Debug($"Advanced search rejected run by criteria. FlowId={flowId}; RunName={flowRun.Name}; StartedUtc={startedUtc:O}; Reason={criteriaDiagnostic}; TriggerKeys={flowRun.TriggerInputs.Count}.");
                 }
 
-                ReportAdvancedSearchProgress(progress, maxRunsToQuery, inspected, result.Count);
+                ReportAdvancedSearchProgress(progress, maxRunsToQuery, skipped, evaluated, result.Count);
             }
 
-            _logger?.Debug($"Advanced search page processed. FlowId={flowId}; Page={page}; PageRows={pageRows}; Inspected={inspected}; Matches={result.Count}; HasNext={!string.IsNullOrWhiteSpace(nextPage.NextLink)}.");
+            _logger?.Debug($"Advanced search page processed. FlowId={flowId}; Page={page}; PageRows={pageRows}; Inspected={inspected}; Skipped={skipped}; Evaluated={evaluated}; Matches={result.Count}; HasNext={!string.IsNullOrWhiteSpace(nextPage.NextLink)}.");
 
             if (string.IsNullOrWhiteSpace(nextPage.NextLink))
             {
@@ -263,7 +269,7 @@ public sealed class FlowRunQueryEngine : IDisposable
             nextPage = await _client.GetRunsPageAsync(nextLink, cancellationToken).ConfigureAwait(false);
         }
 
-        _logger?.Info($"Advanced search query finished. FlowId={flowId}; Inspected={inspected}; Matches={result.Count}; StoppedOlderThanStart={reachedOlderThanStart}.");
+        _logger?.Info($"Advanced search query finished. FlowId={flowId}; Inspected={inspected}; Skipped={skipped}; Evaluated={evaluated}; Matches={result.Count}; StoppedOlderThanStart={reachedOlderThanStart}.");
         return result;
     }
 
@@ -288,7 +294,7 @@ public sealed class FlowRunQueryEngine : IDisposable
             throw new ArgumentOutOfRangeException(nameof(maxRunsToQuery), "Max runs to query must be at least 1.");
         }
 
-        _logger?.Info($"Dataverse advanced search query started. FlowId={flowId}; StartUtc={startUtc:O}; EndUtc={endUtc:O}; Filter={FormatFilter(filter)}; Limit={maxRunsToQuery}.");
+        _logger?.Info($"Dataverse advanced search query started. FlowId={flowId}; QueryStartUtc={startUtc:O}; QueryEndUtc={endUtc:O}; Filter={FormatFilter(filter)}; Limit={maxRunsToQuery}.");
         var candidateRuns = await dataverseClient.SearchFlowRunsAsync(
                 flowId,
                 startUtc,
@@ -297,20 +303,20 @@ public sealed class FlowRunQueryEngine : IDisposable
                 cancellationToken)
             .ConfigureAwait(false);
 
-        _logger?.Info($"Dataverse advanced search returned candidate runs. FlowId={flowId}; StartUtc={startUtc:O}; EndUtc={endUtc:O}; CandidateCount={candidateRuns.Count}; Limit={maxRunsToQuery}.");
-        ReportAdvancedSearchProgress(progress, candidateRuns.Count, 0, 0);
+        _logger?.Info($"Dataverse advanced search returned candidate runs. FlowId={flowId}; QueryStartUtc={startUtc:O}; QueryEndUtc={endUtc:O}; CandidateCount={candidateRuns.Count}; Limit={maxRunsToQuery}.");
+        ReportAdvancedSearchProgress(progress, candidateRuns.Count, 0, 0, 0);
 
         var result = new List<FlowRun>();
-        var inspected = 0;
+        var evaluated = 0;
         foreach (var run in candidateRuns)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            inspected++;
             run.RunUrl = BuildRunUrl(environmentId, flowId, run.Name);
             _logger?.Debug($"Loading trigger inputs for Dataverse run candidate. FlowId={flowId}; RunName={run.Name ?? "<null>"}; StartedUtc={run.StartedOn?.ToString("O") ?? "<null>"}; Status={run.Status ?? "<null>"}.");
             await _client.LoadTriggerOutputsAsync(environmentId, flowId, run, cancellationToken)
                 .ConfigureAwait(false);
 
+            evaluated++;
             if (MatchesFilter(run, filter, out var criteriaDiagnostic))
             {
                 result.Add(run);
@@ -321,17 +327,18 @@ public sealed class FlowRunQueryEngine : IDisposable
                 _logger?.Debug($"Dataverse advanced search rejected run by criteria. FlowId={flowId}; RunName={run.Name}; StartedUtc={FormatDateTimeOffset(run.StartedOn)}; Reason={criteriaDiagnostic}; TriggerKeys={run.TriggerInputs.Count}.");
             }
 
-            ReportAdvancedSearchProgress(progress, candidateRuns.Count, inspected, result.Count);
+            ReportAdvancedSearchProgress(progress, candidateRuns.Count, 0, evaluated, result.Count);
         }
 
-        _logger?.Info($"Dataverse advanced search query finished. FlowId={flowId}; Candidates={candidateRuns.Count}; Matches={result.Count}.");
+        _logger?.Info($"Dataverse advanced search query finished. FlowId={flowId}; Candidates={candidateRuns.Count}; Skipped=0; Evaluated={evaluated}; Matches={result.Count}.");
         return result;
     }
 
     private static void ReportAdvancedSearchProgress(
         IProgress<FlowRunQueryProgress>? progress,
         int candidateRecordCount,
-        int scannedRecordCount,
+        int skippedRecordCount,
+        int evaluatedRecordCount,
         int matchCount)
     {
         if (progress is null)
@@ -339,15 +346,16 @@ public sealed class FlowRunQueryEngine : IDisposable
             return;
         }
 
-        var percentScanned = candidateRecordCount <= 0
+        var percentEvaluated = candidateRecordCount <= 0
             ? 100
-            : (int)Math.Round(Math.Min(scannedRecordCount, candidateRecordCount) * 100.0 / candidateRecordCount);
+            : (int)Math.Ceiling(Math.Min(evaluatedRecordCount, candidateRecordCount) * 100.0 / candidateRecordCount);
 
         progress.Report(new FlowRunQueryProgress(
             candidateRecordCount,
-            scannedRecordCount,
+            skippedRecordCount,
+            evaluatedRecordCount,
             matchCount,
-            percentScanned));
+            percentEvaluated));
     }
 
     private static bool MatchesFilter(

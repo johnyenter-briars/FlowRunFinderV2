@@ -4,18 +4,21 @@ public sealed class FlowRunQueryProgress
 {
     public FlowRunQueryProgress(
         int candidateRecordCount,
-        int scannedRecordCount,
+        int skippedRecordCount,
+        int evaluatedRecordCount,
         int matchCount,
-        int percentScanned)
+        int percentEvaluated)
     {
         CandidateRecordCount = candidateRecordCount;
-        ScannedRecordCount = scannedRecordCount;
+        SkippedRecordCount = skippedRecordCount;
+        EvaluatedRecordCount = evaluatedRecordCount;
         MatchCount = matchCount;
-        PercentScanned = Math.Max(0, Math.Min(100, percentScanned));
+        PercentEvaluated = Math.Max(0, Math.Min(100, percentEvaluated));
     }
 
     public int CandidateRecordCount { get; }
-    public int ScannedRecordCount { get; }
+    public int SkippedRecordCount { get; }
+    public int EvaluatedRecordCount { get; }
     public int MatchCount { get; }
-    public int PercentScanned { get; }
+    public int PercentEvaluated { get; }
 }
